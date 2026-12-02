@@ -8,7 +8,7 @@ import psycopg2
 MQTT_BROKER = "industrial.api.ubidots.com"
 MQTT_PORT = 1883
 MQTT_TOPIC = "/v1.6/devices/esp32-univalle"
-UBIDOTS_TOKEN = "BBUS-iOOzUo8GNRYZbtCtAImT8sBx1COVPk"  # Token de Ubidots
+UBIDOTS_TOKEN = "BBFF-xxxxxxxxxxxxxxxxxxxxxxxxxx"  # Token de Ubidots
 
 # ==========================================
 # 2. CONFIGURACIÓN POSTGRESQL (SUPABASE)
@@ -20,7 +20,7 @@ DB_CONFIG = {
     "port": 5432,
     "dbname": "postgres",
     "user": "puente_iot",
-    "password": "univalle",
+    "password": "TU_CLAVE_DE_BASE_DE_DATOS",
     "sslmode": "require"
 }
 
