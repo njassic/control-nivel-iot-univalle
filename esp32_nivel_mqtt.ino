@@ -7,7 +7,7 @@
 // ==========================================
 const char* ssid = "NOMBRE_DE_TU_WIFI";
 const char* password = "CLAVE_DE_TU_WIFI";
-const char* UBIDOTS_TOKEN = "BBFF-xxxxxxxxxxxxxxxxxxxxxxxxxx"; // Tu Default Token
+const char* UBIDOTS_TOKEN = "BBFF-xxxxxxxxxxxxxxxxxxxxxxxxxx"; //Token
 
 const char* mqtt_server = "industrial.api.ubidots.com";
 const int mqtt_port = 1883;
