@@ -21,3 +21,46 @@ El microcontrolador ESP32 se comunica con la nube de Ubidots STEM mediante el pr
   "voltaje_sensor": 0.760
 }
 ```
+## Almacenamiento Remoto en Base de Datos (PostgreSQL / Supabase)
+
+Los datos enviados por el ESP32 vía MQTT son capturados por el script puente (`puente_mqtt_db.py`) y almacenados de forma persistente en **PostgreSQL (Supabase)**.
+
+### 1. Esquema de la Tabla (`historico_presion`)
+
+| Columna | Tipo de Dato | Descripción |
+| :--- | :--- | :--- |
+| `id` | `int8` (PK) | Identificador autoincremental del registro |
+| `nodo_origen` | `text` | Identificador del microcontrolador (`ESP32-Univalle`) |
+| `presion_diferencial` | `numeric` | Lectura del sensor MPX5010DP en kilopascales |
+| `unidad` | `text` | Unidad de medida (`kPa`) |
+| `estado` | `text` | Clasificación automática (`Normal` entre 0–10 kPa, `Alerta` fuera de rango) |
+| `fecha_registro` | `timestamptz` | Marca de tiempo automática de inserción |
+
+### 2. Seguridad y Permisos Mínimos
+Siguiendo el principio de menor privilegio, el script puente no utiliza el usuario administrador (`postgres`), sino un rol dedicado (`puente_iot`) con permisos restringidos exclusivamente a inserción y lectura:
+```sql
+CREATE USER puente_iot WITH PASSWORD '********';
+GRANT CONNECT ON DATABASE postgres TO puente_iot;
+GRANT USAGE ON SCHEMA public TO puente_iot;
+GRANT INSERT, SELECT ON TABLE historico_presion TO puente_iot;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO puente_iot;
+```
+
+### 3. Consultas SQL de Ejemplo
+**Obtener las últimas 10 muestras registradas:**
+```sql
+SELECT id, nodo_origen, presion_diferencial, unidad, estado, fecha_registro
+FROM historico_presion
+ORDER BY fecha_registro DESC
+LIMIT 10;
+```
+
+**Calcular el promedio de presión por hora:**
+```sql
+SELECT DATE_TRUNC('hour', fecha_registro) AS hora,
+       ROUND(AVG(presion_diferencial), 3) AS promedio_presion_kpa,
+       COUNT(*) AS total_muestras
+FROM historico_presion
+GROUP BY hora
+ORDER BY hora DESC;
+```
