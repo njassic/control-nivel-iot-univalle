@@ -1,0 +1,10 @@
+# Archivo con credenciales
+credentials.h
+
+# Archivos de configuración sensibles
+secrets.h
+.env
+
+# Archivos temporales
+*.tmp
+*.bak
