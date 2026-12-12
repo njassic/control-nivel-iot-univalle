@@ -1,3 +1,4 @@
+
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <ArduinoJson.h>
@@ -23,10 +24,7 @@
 // 1. CREDENCIALES WI-FI Y UBIDOTS STEM
 // ==========================================
 
-//NEW: "credentials.h" contiene ssid, password,UBIDOTS_TOKEN 
-// const char* ssid = "NOMBRE_DE_TU_WIFI";
-// const char* password = "CLAVE_DE_TU_WIFI";
-// const char* UBIDOTS_TOKEN = "TU_TOKEN";
+// "credentials.h" contiene ssid, password y UBIDOTS_TOKEN
 
 const char* mqtt_server = "industrial.api.ubidots.com";
 const int mqtt_port = 1883;
@@ -41,21 +39,21 @@ PubSubClient client(espClient);
 
 const int PIN_SENSOR = 34;
 
-// Divisor de tension
+// Divisor de tensión
 const float R1 = 22000.0;
 const float R2 = 15000.0;
 
-// Alimentacion del sensor
+// Alimentación del sensor
 const float VS = 5.0;
 
 // Propiedades del agua dulce
 const float DENSIDAD = 1000.0;
 const float GRAVEDAD = 9.80665;
 
-// Numero de lecturas para promediar
+// Número de lecturas para promediar
 const int NUM_MUESTRAS = 30;
 
-// Limite de voltaje ADC para NODO_EMULADOR
+// Límite de voltaje ADC para NODO_EMULADOR
 const float VOLTAJE_ADC_MAX = 1.905;
 
 // Variables globales de medición
@@ -63,7 +61,8 @@ float voltajeADC = 0.0;
 float voltajeADC_real = 0.0;
 float voltajeSensor = 0.0;
 float presion = 0.0;
-float nivel_cm = 0.0;
+
+// float nivel_cm = 0.0;
 
 // ==========================================
 // 3. TIEMPOS NO BLOQUEANTES (Criterio Jira)
@@ -74,7 +73,7 @@ unsigned long tAnteriorPublicacion = 0;
 unsigned long tAnteriorReconexion = 0;
 
 const long intervaloMedicion = 1000;
-const long intervaloPublicacion = 5000;
+const long intervaloPublicacion = 15000;
 const long intervaloReconexion = 5000;
 
 void setup() {
@@ -182,8 +181,8 @@ void medirSensor() {
   // Cálculo de presión diferencial
   presion = ((voltajeSensor / VS) - 0.04) / 0.09;
 
-  // Cálculo del nivel de agua
-  nivel_cm = (presion * 1000.0 / (DENSIDAD * GRAVEDAD)) * 100.0;
+  // Cálculo del nivel de agua comentado
+  // nivel_cm = (presion * 1000.0 / (DENSIDAD * GRAVEDAD)) * 100.0;
 
   // ========================================
   // VISUALIZACIÓN SERIAL
@@ -209,10 +208,9 @@ void medirSensor() {
   #endif
 
   Serial.printf(
-    "Voltaje sensor: %.3f V | Presion: %.3f kPa | Nivel: %.2f cm\n",
+    "Voltaje sensor: %.3f V | Presion: %.3f kPa\n",
     voltajeSensor,
-    presion,
-    nivel_cm
+    presion
   );
 
   if (presion < 0 || presion > 10) {
@@ -249,7 +247,7 @@ void loop() {
     StaticJsonDocument<256> doc;
 
     doc["presion_kpa"] = round(presion * 1000.0) / 1000.0;
-    //doc["nivel_cm"] = round(nivel_cm * 100.0) / 100.0;
+    // doc["nivel_cm"] = round(nivel_cm * 100.0) / 100.0;
     doc["voltaje_sensor"] = round(voltajeSensor * 1000.0) / 1000.0;
 
     char payload[256];
