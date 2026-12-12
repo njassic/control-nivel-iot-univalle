@@ -1,0 +1,12 @@
+# Credenciales Python
+credentials.py
+__pycache__/
+*.pyc
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Entornos virtuales
+venv/
+.venv/

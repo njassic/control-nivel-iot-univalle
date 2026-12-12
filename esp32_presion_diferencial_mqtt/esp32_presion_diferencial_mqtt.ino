@@ -249,7 +249,7 @@ void loop() {
     StaticJsonDocument<256> doc;
 
     doc["presion_kpa"] = round(presion * 1000.0) / 1000.0;
-    doc["nivel_cm"] = round(nivel_cm * 100.0) / 100.0;
+    //doc["nivel_cm"] = round(nivel_cm * 100.0) / 100.0;
     doc["voltaje_sensor"] = round(voltajeSensor * 1000.0) / 1000.0;
 
     char payload[256];
