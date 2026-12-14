@@ -1,5 +1,6 @@
 
 import json
+import math
 import paho.mqtt.client as mqtt
 import psycopg2
 
@@ -13,9 +14,13 @@ from credentials import UBIDOTS_TOKEN, DB_PASSWORD
 MQTT_BROKER = "industrial.api.ubidots.com"
 MQTT_PORT = 1883
 
-MQTT_TOPIC = "/v1.6/devices/esp32-univalle/presion_kpa"
+MQTT_TOPIC_PRESION = "/v1.6/devices/esp32-univalle/presion_kpa"
+MQTT_TOPIC_VOLTAJE = "/v1.6/devices/esp32-univalle/voltaje_sensor"
 
 NODO_ID = "ESP32-Univalle"
+
+# Tolerancia máxima entre timestamps (milisegundos)
+TOLERANCIA_TIMESTAMP = 5000
 
 
 # ============================================================
@@ -33,6 +38,18 @@ DB_CONFIG = {
 
 
 # ============================================================
+# ALMACENAMIENTO TEMPORAL DE VARIABLES MQTT
+# ============================================================
+
+mediciones_pendientes = {
+    "presion": None,
+    "voltaje": None,
+    "timestamp_presion": None,
+    "timestamp_voltaje": None
+}
+
+
+# ============================================================
 # CONEXIÓN A SUPABASE
 # ============================================================
 
@@ -44,9 +61,11 @@ def obtener_conexion():
 def verificar_supabase():
 
     try:
+
         conn = obtener_conexion()
 
         with conn.cursor() as cursor:
+
             cursor.execute("SELECT NOW();")
             resultado = cursor.fetchone()
 
@@ -68,7 +87,7 @@ def verificar_supabase():
 # ALMACENAMIENTO DE MEDICIONES
 # ============================================================
 
-def guardar_medicion(nodo_id, presion, unidad="kPa"):
+def guardar_medicion(nodo_id, presion, voltaje_sensor):
 
     conn = None
 
@@ -86,7 +105,7 @@ def guardar_medicion(nodo_id, presion, unidad="kPa"):
                 INSERT INTO public.historico_presion (
                     nodo_origen,
                     presion_diferencial,
-                    unidad,
+                    voltaje_sensor,
                     estado
                 )
                 VALUES (%s, %s, %s, %s)
@@ -95,7 +114,7 @@ def guardar_medicion(nodo_id, presion, unidad="kPa"):
                 (
                     nodo_id,
                     presion,
-                    unidad,
+                    voltaje_sensor,
                     estado
                 )
             )
@@ -112,7 +131,8 @@ def guardar_medicion(nodo_id, presion, unidad="kPa"):
         print("--------------------------------------------")
 
         print(f"Nodo: {nodo_id}")
-        print(f"Presión diferencial: {presion} {unidad}")
+        print(f"Presión diferencial: {presion} kPa")
+        print(f"Voltaje del sensor: {voltaje_sensor} V")
         print(f"Estado: {estado}")
         print(f"ID medición: {medicion_id}")
         print(f"Fecha registro: {fecha_registro}")
@@ -140,6 +160,17 @@ def guardar_medicion(nodo_id, presion, unidad="kPa"):
 
 
 # ============================================================
+# LIMPIEZA DE MEDICIONES PENDIENTES
+# ============================================================
+
+def limpiar_mediciones_pendientes():
+
+    for clave in mediciones_pendientes:
+
+        mediciones_pendientes[clave] = None
+
+
+# ============================================================
 # CALLBACK: CONEXIÓN MQTT (API V2)
 # ============================================================
 
@@ -155,24 +186,30 @@ def on_connect(
 
         print("\n[MQTT OK] Conexión establecida con Ubidots.")
 
-        resultado, message_id = client.subscribe(
-            MQTT_TOPIC,
-            qos=0
-        )
+        # Suscribirse a los dos tópicos
+        for topic in [
+            MQTT_TOPIC_PRESION,
+            MQTT_TOPIC_VOLTAJE
+        ]:
 
-        if resultado == mqtt.MQTT_ERR_SUCCESS:
-
-            print(
-                f"[MQTT] Solicitud de suscripción enviada. "
-                f"MID: {message_id}"
+            resultado, message_id = client.subscribe(
+                topic,
+                qos=0
             )
 
-        else:
+            if resultado == mqtt.MQTT_ERR_SUCCESS:
 
-            print(
-                f"[MQTT ERROR] No se pudo solicitar "
-                f"la suscripción. Código: {resultado}"
-            )
+                print(
+                    f"[MQTT] Solicitud de suscripción enviada. "
+                    f"Tópico: {topic} | MID: {message_id}"
+                )
+
+            else:
+
+                print(
+                    f"[MQTT ERROR] No se pudo solicitar "
+                    f"la suscripción: {topic}"
+                )
 
     else:
 
@@ -195,54 +232,23 @@ def on_subscribe(
 ):
 
     print(
-        f"[MQTT OK] Confirmación de suscripción recibida. "
+        f"\n[MQTT] Confirmación de suscripción recibida. "
         f"MID: {mid}"
     )
 
-    print(
-        f"[MQTT] Resultado de suscripción: {reason_code_list}"
-    )
+    for code in reason_code_list:
 
-# def on_subscribe(
-    # client,
-    # userdata,
-    # mid,
-    # reason_code_list,
-    # properties
-# ):
+        if code.is_failure:
 
-    # print("\n============================================")
-    # print("[MQTT DEBUG] CONFIRMACIÓN DE SUSCRIPCIÓN")
-    # print("============================================")
+            print(
+                f"[MQTT ERROR] Suscripción rechazada: {code}"
+            )
 
-    # print(f"[MQTT DEBUG] MID: {mid}")
-    # print(f"[MQTT DEBUG] Broker: {MQTT_BROKER}")
-    # print(f"[MQTT DEBUG] Tópico solicitado: {MQTT_TOPIC}")
-    # print(f"[MQTT DEBUG] Códigos recibidos: {reason_code_list}")
+        else:
 
-    # for index, code in enumerate(reason_code_list):
-
-        # print(f"\n[MQTT DEBUG] Resultado #{index + 1}")
-        # print(f"  - Código: {code}")
-        # print(f"  - Valor numérico: {code.value}")
-        # print(f"  - Nombre: {code.getName()}")
-        # print(f"  - Es fallo: {code.is_failure}")
-
-        # if code.is_failure:
-
-            # print(
-                # "[MQTT ERROR] El broker rechazó "
-                # "la suscripción."
-            # )
-
-        # else:
-
-            # print(
-                # "[MQTT OK] El broker aceptó "
-                # "la suscripción."
-            # )
-
-    # print("\n============================================\n")
+            print(
+                f"[MQTT OK] Suscripción aceptada: {code}"
+            )
 
 
 # ============================================================
@@ -253,37 +259,166 @@ def on_message(client, userdata, msg):
 
     try:
 
-        print("\n[MQTT] Mensaje recibido desde Ubidots.")
+        print("\n--------------------------------------------")
+        print("[MQTT] MENSAJE RECIBIDO DESDE UBIDOTS")
+        print("--------------------------------------------")
 
         payload = json.loads(msg.payload.decode("utf-8"))
 
+        print(f"[MQTT] Tópico: {msg.topic}")
         print(f"[MQTT] Payload: {payload}")
 
-        # Obtener el valor de presión publicado por Ubidots
-        presion = payload.get("value")
+        # Obtener valor y timestamp
+        valor = payload.get("value")
+        timestamp = payload.get("timestamp")
 
-        if presion is None:
+        if valor is None:
 
             print(
-                "[MQTT WARNING] El campo 'value' "
-                "no está presente en el mensaje."
+                "[MQTT WARNING] No se recibió el campo 'value'."
             )
 
             return
 
-        # Convertir a número decimal
-        presion = float(presion)
+        if timestamp is None:
+
+            print(
+                "[MQTT WARNING] No se recibió el timestamp."
+            )
+
+            return
+
+        # Validar valor numérico
+        valor = float(valor)
+
+        if not math.isfinite(valor):
+
+            print("[MQTT WARNING] El valor no es finito.")
+
+            return
+
+        timestamp = int(timestamp)
+
+        # Identificar variable recibida
+        if msg.topic == MQTT_TOPIC_PRESION:
+
+            mediciones_pendientes["presion"] = valor
+
+            mediciones_pendientes["timestamp_presion"] = timestamp
+
+            print(f"[MQTT OK] Presión recibida: {valor} kPa")
+
+        elif msg.topic == MQTT_TOPIC_VOLTAJE:
+
+            mediciones_pendientes["voltaje"] = valor
+
+            mediciones_pendientes["timestamp_voltaje"] = timestamp
+
+            print(f"[MQTT OK] Voltaje recibido: {valor} V")
+
+        else:
+
+            print("[MQTT WARNING] Tópico no reconocido.")
+
+            return
+
+        # Recuperar variables pendientes
+        presion = mediciones_pendientes["presion"]
+        voltaje = mediciones_pendientes["voltaje"]
+
+        timestamp_presion = (
+            mediciones_pendientes["timestamp_presion"]
+        )
+
+        timestamp_voltaje = (
+            mediciones_pendientes["timestamp_voltaje"]
+        )
+
+        # Verificar disponibilidad de ambas variables
+        if presion is None or voltaje is None:
+
+            print(
+                "[MQTT] Esperando recepción de la otra variable..."
+            )
+
+            return
+
+        # Verificar disponibilidad de timestamps
+        if timestamp_presion is None or timestamp_voltaje is None:
+
+            print(
+                "[MQTT WARNING] No se pueden verificar "
+                "los timestamps."
+            )
+
+            return
+
+        # Calcular diferencia entre timestamps
+        diferencia = abs(
+            timestamp_presion - timestamp_voltaje
+        )
 
         print(
-            f"[MQTT OK] Presión recibida: {presion} kPa"
+            f"[MQTT] Diferencia entre timestamps: "
+            f"{diferencia} ms"
         )
 
-        # Almacenar en Supabase
-        guardar_medicion(
+        # Verificar sincronización
+        if diferencia > TOLERANCIA_TIMESTAMP:
+
+            print(
+                "[MQTT WARNING] Las mediciones no están "
+                "sincronizadas."
+            )
+
+            # Conservar únicamente la medición más reciente
+            if timestamp_presion > timestamp_voltaje:
+
+                mediciones_pendientes["voltaje"] = None
+
+                mediciones_pendientes["timestamp_voltaje"] = None
+
+            else:
+
+                mediciones_pendientes["presion"] = None
+
+                mediciones_pendientes["timestamp_presion"] = None
+
+            print(
+                "[MQTT] Se descartó la variable más antigua. "
+                "Esperando una nueva pareja."
+            )
+
+            return
+
+        # Ambas variables están disponibles y sincronizadas
+        print("\n[MQTT OK] VARIABLES SINCRONIZADAS")
+
+        print(f"Presión: {presion} kPa")
+        print(f"Voltaje: {voltaje} V")
+
+        # Almacenar una única fila en Supabase
+        resultado = guardar_medicion(
             NODO_ID,
             presion,
-            "kPa"
+            voltaje
         )
+
+        # Limpiar únicamente si el almacenamiento fue exitoso
+        if resultado:
+
+            limpiar_mediciones_pendientes()
+
+            print(
+                "[MQTT] Mediciones pendientes limpiadas."
+            )
+
+        else:
+
+            print(
+                "[MQTT WARNING] Se conservan los valores "
+                "pendientes para permitir un nuevo intento."
+            )
 
     except json.JSONDecodeError as error:
 
@@ -292,10 +427,10 @@ def on_message(client, userdata, msg):
             f"el JSON: {error}"
         )
 
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
 
         print(
-            f"[MQTT ERROR] Valor de presión inválido: {error}"
+            f"[MQTT ERROR] Valor o timestamp inválido: {error}"
         )
 
     except Exception as error:
@@ -345,6 +480,11 @@ if __name__ == "__main__":
     print(" PUENTE MQTT - UBIDOTS A SUPABASE")
     print("============================================\n")
 
+    print(f"Nodo: {NODO_ID}")
+    print(f"Broker: {MQTT_BROKER}")
+    print(f"Tópico presión: {MQTT_TOPIC_PRESION}")
+    print(f"Tópico voltaje: {MQTT_TOPIC_VOLTAJE}")
+
     # Verificar conexión con Supabase
     if not verificar_supabase():
 
@@ -366,6 +506,12 @@ if __name__ == "__main__":
         password=""
     )
 
+    # Configurar tiempos de reconexión
+    client.reconnect_delay_set(
+        min_delay=1,
+        max_delay=30
+    )
+
     # Asignar callbacks
     client.on_connect = on_connect
     client.on_subscribe = on_subscribe
@@ -374,7 +520,7 @@ if __name__ == "__main__":
 
     try:
 
-        print("[MQTT] Conectando con Ubidots...")
+        print("\n[MQTT] Conectando con Ubidots...")
 
         client.connect(
             MQTT_BROKER,
@@ -388,11 +534,15 @@ if __name__ == "__main__":
 
     except KeyboardInterrupt:
 
-        print("\n[INFO] Interrupción solicitada por el usuario.")
+        print(
+            "\n[INFO] Interrupción solicitada por el usuario."
+        )
 
     except Exception as error:
 
-        print(f"[ERROR] Error en el puente MQTT: {error}")
+        print(
+            f"[ERROR] Error en el puente MQTT: {error}"
+        )
 
     finally:
 
